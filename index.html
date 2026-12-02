@@ -56,10 +56,7 @@ footer{text-align:center;color:var(--muted);font-size:12px;padding:5px 15px 30px
 </section>
 </main>
 <footer>AI 문제 출제소 · 학습 보조 도구입니다. 중요한 시험 내용은 교과서와 함께 확인하세요.</footer>
-<script src="/config.js"></script>
 <script>
-const API_BASE=(window.AI_QUIZ_API_BASE_URL||"").trim().replace(/\/$/,"");
-const apiUrl=(path)=>`${API_BASE}${path}`;
 let currentQuestions=[];
 const $=id=>document.getElementById(id);
 const loadWrong=()=>{try{return JSON.parse(localStorage.getItem("aiQuizWrong")||"[]")}catch{return []}};
@@ -107,38 +104,27 @@ $("generate").onclick=async()=>{
    form.append("images",await prepareImage(files[i]));
   }
   $("status").textContent="서버 연결을 확인하고 있어요…";
-  let health, lastHealthError;
-  // Render 무료 인스턴스가 잠자고 있으면 첫 요청에서 깨어나는 시간을 줍니다.
-  for(let attempt=0;attempt<3;attempt++){
-   try{
-    const healthController=new AbortController();
-    const healthTimer=setTimeout(()=>healthController.abort(),90000);
-    try{health=await fetch(apiUrl("/api/health"),{cache:"no-store",signal:healthController.signal})}
-    finally{clearTimeout(healthTimer)}
-    break;
-   }catch(err){lastHealthError=err;if(attempt<2)await new Promise(resolve=>setTimeout(resolve,1800));}
+  let health;
+  try{health=await fetch("/api/health",{cache:"no-store"})}catch{
+   throw new Error("문제 출제 서버에 연결할 수 없어요. Render 등에서 Node.js 서버를 실행 중인지 확인해 주세요. GitHub Pages 같은 정적 웹호스팅만으로는 AI 출제가 작동하지 않아요.");
   }
-  if(!health){
-   const target=API_BASE||location.origin;
-   throw new Error(`문제 출제 서버에 연결하지 못했어요. 연결 대상: ${target}\n서버가 실행 중인지, 주소가 맞는지 확인해 주세요. GitHub Pages를 사용한다면 public/config.js에 Render 서버 주소를 설정해야 해요. (${lastHealthError?.name||"NetworkError"})`);
-  }
-  if(!health.ok) throw new Error(`문제 출제 서버가 응답했지만 상태 코드가 ${health.status}예요. Render 배포 로그를 확인해 주세요.`);
-  let healthData;try{healthData=await health.json()}catch{throw new Error("서버 주소에는 연결됐지만 /api/health 응답이 올바르지 않아요. 프런트엔드와 Node.js 서버가 같은 프로젝트 버전인지 확인해 주세요.")}
-  if(!healthData.apiKeyConfigured) throw new Error("서버는 실행 중이지만 OPENAI_API_KEY가 설정되지 않았어요. Render 환경변수에 API 키를 등록해 주세요.");
+  if(!health.ok) throw new Error("문제 출제 서버가 정상적으로 응답하지 않아요. 사이트 관리자에게 알려 주세요.");
+  const healthData=await health.json();
+  if(!healthData.apiKeyConfigured) throw new Error("서버에 OpenAI API 키가 설정되지 않았어요. 사이트 관리자에게 알려 주세요.");
   $("status").textContent="AI가 필기와 사진을 읽고 문제를 만들고 있어요. 사진이 많으면 몇 분 걸릴 수 있어요.";
   b.textContent="문제를 만드는 중…";
   controller=new AbortController();
   const timeout=setTimeout(()=>controller.abort(),300000);
   let r;
-  try{r=await fetch(apiUrl("/api/generate"),{method:"POST",body:form,signal:controller.signal})}
+  try{r=await fetch("/api/generate",{method:"POST",body:form,signal:controller.signal})}
   finally{clearTimeout(timeout)}
   const raw=await r.text();let data;
   try{data=JSON.parse(raw)}catch{throw new Error(`서버가 올바르지 않은 응답을 보냈어요 (HTTP ${r.status}). 서버 로그와 배포 상태를 확인해 주세요.`)}
   if(!r.ok)throw new Error(data.error||`요청 실패 (HTTP ${r.status})`);
   currentQuestions=data.questions||[];renderQuiz(data.title||"내 퀴즈");$("status").textContent="문제를 만들었어요! 풀어 보세요.";
  }catch(e){
-  if(e.name==="AbortError") $("status").textContent="서버 응답 시간이 초과됐어요. 사진을 2~4장씩 나누어 다시 시도해 주세요.";
-  else $("status").textContent=e.message||"요청 중 오류가 발생했어요. 서버 상태와 배포 설정을 확인해 주세요.";
+  if(e.name==="AbortError") $("status").textContent="시간이 오래 걸려 요청을 종료했어요. 사진을 2~4장씩 나누어 다시 시도해 주세요.";
+  else $("status").textContent=e.message||"연결 오류가 발생했어요. 인터넷 연결과 서버 실행 상태를 확인해 주세요.";
  }finally{b.disabled=false;b.textContent="✨ AI로 문제 만들기"}
 };
 function renderQuiz(title){
