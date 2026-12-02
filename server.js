@@ -68,9 +68,10 @@ app.post(
         });
       }
 
+      // 문제 개수 최대 10개
       const n = Math.max(
         1,
-        Math.min(50, Number(req.body.count) || 10)
+        Math.min(10, Number(req.body.count) || 5)
       );
 
       const allowedTypes = [
@@ -100,7 +101,7 @@ app.post(
         baseURL: "https://api.groq.com/openai/v1"
       });
 
-      // 사진과 글을 모두 처리할 수 있는 모델
+      // 사용할 AI 모델
       const model = "qwen/qwen3.8-27b";
 
       // 1단계: 사진 속 글씨 인식
@@ -119,7 +120,7 @@ app.post(
 - 흐리거나 읽을 수 없는 부분은 [판독 어려움]이라고 표시해.
 - 절대로 보이지 않는 내용을 추측하지 마.
 - 사진 순서를 유지해.
-- 해석이나 요약보다 원문 보존을 우선해.
+- 불필요한 설명은 하지 마.
 `;
 
         const content = [
@@ -142,6 +143,7 @@ app.post(
               content
             }
           ],
+          max_tokens: 900,
           temperature: 0.2
         });
 
@@ -165,6 +167,8 @@ app.post(
 - 문제와 정답이 서로 모순되지 않도록 확인해.
 - 같은 사실을 반복해서 묻지 마.
 - 모든 정답은 제공된 자료에서 확인할 수 있어야 해.
+- 문제와 해설은 간결하게 작성해.
+- 불필요한 설명은 하지 마.
 
 결과는 반드시 JSON 객체 하나로 반환해.
 
@@ -195,13 +199,14 @@ ${extractedText || "(사진 없음)"}
 
       const response = await client.chat.completions.create({
         model,
+        max_tokens: 900,
         response_format: {
           type: "json_object"
         },
         messages: [
           {
             role: "system",
-            content: "너는 정확하고 친절한 한국어 교육용 문제 출제 도우미야. JSON 형식으로만 답해."
+            content: "너는 정확하고 친절한 한국어 교육용 문제 출제 도우미야. JSON 형식으로만 답해. 문제와 해설은 간결하게 작성해."
           },
           {
             role: "user",
