@@ -73,59 +73,19 @@ function renderWrong(){
  d.querySelector("button").onclick=()=>{const a=loadWrong();a.splice(i,1);saveWrong(a);renderWrong()};root.appendChild(d)});
 }
 function escapeHtml(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-async function prepareImage(file){
- // 사진을 적당한 크기로 줄여 업로드 실패 가능성을 낮춥니다. 글씨 판독을 위해 긴 변은 2200px로 유지합니다.
- if(!file.type.startsWith("image/")) return file;
- try{
-  const bitmap=await createImageBitmap(file);
-  const scale=Math.min(1,2200/Math.max(bitmap.width,bitmap.height));
-  const canvas=document.createElement("canvas");
-  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
-  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
-  const ctx=canvas.getContext("2d");
-  ctx.fillStyle="#fff";ctx.fillRect(0,0,canvas.width,canvas.height);
-  ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);bitmap.close();
-  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.92));
-  if(!blob) return file;
-  return new File([blob],file.name.replace(/\.[^.]+$/,"")+".jpg",{type:"image/jpeg",lastModified:Date.now()});
- }catch{return file;}
-}
 $("generate").onclick=async()=>{
- const material=$("material").value.trim();const files=[...$("studyImages").files];
+ const material=$("material").value.trim();const files=$("studyImages").files;
  if(material.length<10&&files.length===0){$("status").textContent="공부할 내용을 입력하거나 사진을 한 장 이상 올려 주세요.";return}
  if(files.length>20){$("status").textContent="사진은 최대 20장까지 올릴 수 있어요.";return}
- const b=$("generate");b.disabled=true;b.textContent="사진을 준비하는 중…";
- let controller;
+ const b=$("generate");b.disabled=true;b.textContent="문제를 만드는 중…";$("status").textContent="AI가 글과 사진을 읽고 문제를 만들고 있어요.";
  try{
   const form=new FormData();form.append("material",material);form.append("count",$("count").value);form.append("type",$("type").value);form.append("difficulty",$("difficulty").value);
-  for(let i=0;i<files.length;i++){
-   if(files[i].size>10*1024*1024){throw new Error(`${files[i].name}: 사진 한 장은 10MB 이하로 올려 주세요.`)}
-   $("status").textContent=`사진 준비 중… ${i+1}/${files.length}`;
-   form.append("images",await prepareImage(files[i]));
-  }
-  $("status").textContent="서버 연결을 확인하고 있어요…";
-  let health;
-  try{health=await fetch("/api/health",{cache:"no-store"})}catch{
-   throw new Error("문제 출제 서버에 연결할 수 없어요. Render 등에서 Node.js 서버를 실행 중인지 확인해 주세요. GitHub Pages 같은 정적 웹호스팅만으로는 AI 출제가 작동하지 않아요.");
-  }
-  if(!health.ok) throw new Error("문제 출제 서버가 정상적으로 응답하지 않아요. 사이트 관리자에게 알려 주세요.");
-  const healthData=await health.json();
-  if(!healthData.apiKeyConfigured) throw new Error("서버에 OpenAI API 키가 설정되지 않았어요. 사이트 관리자에게 알려 주세요.");
-  $("status").textContent="AI가 필기와 사진을 읽고 문제를 만들고 있어요. 사진이 많으면 몇 분 걸릴 수 있어요.";
-  b.textContent="문제를 만드는 중…";
-  controller=new AbortController();
-  const timeout=setTimeout(()=>controller.abort(),300000);
-  let r;
-  try{r=await fetch("/api/generate",{method:"POST",body:form,signal:controller.signal})}
-  finally{clearTimeout(timeout)}
-  const raw=await r.text();let data;
-  try{data=JSON.parse(raw)}catch{throw new Error(`서버가 올바르지 않은 응답을 보냈어요 (HTTP ${r.status}). 서버 로그와 배포 상태를 확인해 주세요.`)}
-  if(!r.ok)throw new Error(data.error||`요청 실패 (HTTP ${r.status})`);
+  for(const file of files)form.append("images",file);
+  const r=await fetch("/api/generate",{method:"POST",body:form});
+  const data=await r.json();if(!r.ok)throw new Error(data.error||"요청에 실패했습니다.");
   currentQuestions=data.questions||[];renderQuiz(data.title||"내 퀴즈");$("status").textContent="문제를 만들었어요! 풀어 보세요.";
- }catch(e){
-  if(e.name==="AbortError") $("status").textContent="시간이 오래 걸려 요청을 종료했어요. 사진을 2~4장씩 나누어 다시 시도해 주세요.";
-  else $("status").textContent=e.message||"연결 오류가 발생했어요. 인터넷 연결과 서버 실행 상태를 확인해 주세요.";
- }finally{b.disabled=false;b.textContent="✨ AI로 문제 만들기"}
+ }catch(e){$("status").textContent=e.message}
+ finally{b.disabled=false;b.textContent="✨ AI로 문제 만들기"}
 };
 function renderQuiz(title){
  $("quizPanel").hidden=false;$("quizTitle").textContent=title+" ("+currentQuestions.length+"문제)";
